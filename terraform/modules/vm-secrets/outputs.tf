@@ -9,3 +9,15 @@ output "keys" {
     vm_password    = random_password.vm_password.result
   }
 }
+
+output "vault_keys" {
+  description = "Sensitive VM credentials read from Vault, including VM SSH keys and password."
+
+  ephemeral = true
+
+  value = {
+    vm_private_key = ephemeral.vault_kv_secret_v2.docker_server.data["private_key"]
+    vm_public_key  = ephemeral.vault_kv_secret_v2.docker_server.data["public_key"]
+    vm_password    = ephemeral.vault_kv_secret_v2.docker_server.data["password"]
+  }
+}

@@ -8,3 +8,8 @@ resource "random_password" "vm_password" {
   override_special = "_%@"
   special          = true
 }
+
+ephemeral "vault_kv_secret_v2" "docker_server" {
+  mount = "ssh"
+  name  = "docker-server"
+}
