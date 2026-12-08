@@ -32,8 +32,7 @@ resource "null_resource" "ssh_provisioner" {
   ]
 
   triggers = {
-    vm         = module.ai_vm.vm_id
-    key_sha    = sha256(module.secrets.keys.vm_public_key)
+    vm_id      = tostring(module.ai_vm.vm_id)
     config_sha = sha256(local.bitbucket_ssh_config)
   }
 
@@ -45,38 +44,48 @@ resource "null_resource" "ssh_provisioner" {
     timeout     = "5m"
   }
 
-  # Ensure SSH directory exists
+  # 1. Prepare SSH directory
   provisioner "remote-exec" {
     inline = [
-      "cloud-init status --wait",
-
-      # Set VM user's password
-      "printf '%s' '${base64encode("${var.vm_user}:${module.secrets.vault_keys.vm_password}")}' | base64 -d | sudo -n chpasswd",
-
-      # Create SSH directory with secure permissions
-      "install -d -m 700 \"$HOME/.ssh\"",
-
-      # Install private key
-      "printf '%s' '${base64encode("${chomp(module.secrets.vault_keys.vm_private_key)}\n")}' | base64 -d > \"$HOME/.ssh/id_rsa_docker\"",
-      "chmod 600 \"$HOME/.ssh/id_rsa_docker\"",
-
-      # Add public key to authorized_keys (idempotent)
-      "pubkey=$(printf '%s' '${base64encode(module.secrets.vault_keys.vm_public_key)}' | base64 -d)",
-      "touch \"$HOME/.ssh/authorized_keys\"",
-      "grep -qxF \"$pubkey\" \"$HOME/.ssh/authorized_keys\" || printf '%s\\n' \"$pubkey\" >> \"$HOME/.ssh/authorized_keys\"",
-      "chmod 600 \"$HOME/.ssh/authorized_keys\""
+      "install -d -m 700 \"$HOME/.ssh\""
     ]
   }
 
-  # Copy SSH config directly
+  # 2. Install private key
   provisioner "file" {
-    content     = local.bitbucket_ssh_config
-    destination = "/home/lxa/.ssh/config"
+    content     = "${chomp(module.secrets.vault_keys.vm_private_key)}\n"
+    destination = "/home/${var.vm_user}/.ssh/id_rsa_docker"
   }
 
+  # 3. Install SSH config
+  provisioner "file" {
+    content     = local.bitbucket_ssh_config
+    destination = "/home/${var.vm_user}/.ssh/config"
+  }
+
+  # 4. Install public key into authorized_keys
   provisioner "remote-exec" {
     inline = [
-      "chmod 600 /home/lxa/.ssh/config"
+      "pubkey=$(printf '%s' '${base64encode(module.secrets.vault_keys.vm_public_key)}' | base64 -d)",
+      "touch \"$HOME/.ssh/authorized_keys\"",
+      "grep -qxF \"$pubkey\" \"$HOME/.ssh/authorized_keys\" || printf '%s\\n' \"$pubkey\" >> \"$HOME/.ssh/authorized_keys\""
+    ]
+  }
+
+  # 5. Set permissions and password
+  provisioner "remote-exec" {
+    inline = [
+      "chmod 600 \"$HOME/.ssh/id_rsa_docker\"",
+      "chmod 600 \"$HOME/.ssh/config\"",
+      "chmod 600 \"$HOME/.ssh/authorized_keys\"",
+      "printf '%s' '${base64encode("${var.vm_user}:${module.secrets.vault_keys.vm_password}")}' | base64 -d | sudo -n chpasswd"
+    ]
+  }
+
+  # 6. Validate private key
+  provisioner "remote-exec" {
+    inline = [
+      "ssh-keygen -y -f \"$HOME/.ssh/id_rsa_docker\" >/dev/null"
     ]
   }
 }
