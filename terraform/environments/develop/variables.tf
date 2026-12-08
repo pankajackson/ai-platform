@@ -166,10 +166,10 @@ variable "dns_servers" {
   default     = []
 }
 
-variable "automation_user" {
+variable "vm_user" {
   description = "Non-root SSH account used by Ansible."
   type        = string
-  default     = "automation"
+  default     = "lxa"
 }
 
 variable "ssh_public_keys" {

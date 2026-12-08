@@ -3,9 +3,9 @@ module "secrets" {
 }
 
 module "cloud_init" {
-  source          = "../../modules/cloud-init"
-  hostname        = var.vm_name
-  automation_user = var.automation_user
+  source   = "../../modules/cloud-init"
+  hostname = var.vm_name
+  vm_user  = var.vm_user
   ssh_public_keys = concat(
     var.ssh_public_keys,
     [module.secrets.keys.vm_public_key]
@@ -44,6 +44,6 @@ module "ai_vm" {
   startup_order           = var.startup_order
   startup_up_delay        = var.startup_up_delay
   startup_down_delay      = var.startup_down_delay
-  automation_user         = var.automation_user
+  vm_user                 = var.vm_user
   pci_devices             = var.pci_devices
 }

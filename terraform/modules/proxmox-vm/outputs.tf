@@ -20,5 +20,5 @@ output "vm_ipv4_addresses" {
 
 output "ssh_user" {
   description = "SSH username for Ansible."
-  value       = var.automation_user
+  value       = var.vm_user
 }

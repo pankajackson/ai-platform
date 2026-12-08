@@ -3,7 +3,7 @@ variable "hostname" {
   type        = string
 }
 
-variable "automation_user" {
+variable "vm_user" {
   description = "Non-root account prepared for Ansible."
   type        = string
 }

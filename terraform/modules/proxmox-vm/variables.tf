@@ -162,7 +162,7 @@ variable "startup_down_delay" {
   nullable    = true
 }
 
-variable "automation_user" {
+variable "vm_user" {
   description = "Guest SSH account used by Ansible."
   type        = string
 }

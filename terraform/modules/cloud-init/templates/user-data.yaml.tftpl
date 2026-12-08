@@ -3,7 +3,7 @@ hostname: ${hostname}
 manage_etc_hosts: true
 timezone: ${timezone}
 users:
-  - name: ${automation_user}
+  - name: ${vm_user}
     groups: [adm, sudo]
     shell: /bin/bash
     sudo: ["ALL=(ALL) NOPASSWD:ALL"]
@@ -14,6 +14,26 @@ users:
 %{ endfor ~}
 package_update: true
 packages:
+  # Virtualization
+  - qemu-guest-agent
+
+  # Utilities
+  - curl
+  - jq
+  - git
+  - net-tools
+  - iputils-ping
+  - pciutils
+  - nfs-common
+  - yq
+  - python3-pip
+  - python-is-python3
+  - ca-certificates
+  - gnupg
+
+  # Docker
+  - docker.io
+  - docker-compose-v2
 %{ for package in essential_packages ~}
   - ${jsonencode(package)}
 %{ endfor ~}

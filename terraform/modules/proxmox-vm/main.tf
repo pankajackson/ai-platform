@@ -49,8 +49,8 @@ resource "proxmox_virtual_environment_vm" "this" {
     file_id      = proxmox_download_file.ubuntu_cloud_image.id
     interface    = "scsi0"
     size         = var.disk_size_gb
-    iothread     = true
-    discard      = "on"
+    # iothread     = true
+    discard = "on"
   }
 
   network_device {
