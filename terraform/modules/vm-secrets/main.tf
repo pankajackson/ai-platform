@@ -10,6 +10,6 @@ resource "random_password" "vm_password" {
 }
 
 ephemeral "vault_kv_secret_v2" "docker_server" {
-  mount = "ssh"
-  name  = "docker-server"
+  mount = var.vault_ssh_mount
+  name  = var.vault_ssh_secret_name
 }

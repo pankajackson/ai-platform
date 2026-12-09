@@ -3,6 +3,8 @@ proxmox_endpoint = "https://<proxmox-api-host>:8006/"
 proxmox_username = <proxmox-username>
 proxmox_password = <proxmox-password>
 proxmox_node = "<proxmox-node>"
+vault_ssh_mount = "ssh"
+vault_ssh_secret_name = "docker-server"
 # Invalid sentinel: replace with an available Proxmox VM ID (100 or greater).
 vm_id = 0
 disk_datastore_id = "<vm-disk-datastore>"

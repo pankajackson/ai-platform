@@ -1,5 +1,8 @@
 module "secrets" {
   source = "../../modules/vm-secrets"
+
+  vault_ssh_mount       = "ssh"
+  vault_ssh_secret_name = "docker-server"
 }
 
 module "cloud_init" {
