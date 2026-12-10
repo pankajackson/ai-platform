@@ -1,0 +1,217 @@
+---
+- name: Require Ubuntu
+  ansible.builtin.assert:
+    that:
+      - ansible_facts["distribution"] == "Ubuntu"
+      - ansible_facts["architecture"] == "x86_64"
+    fail_msg: This GPU driver role currently supports Ubuntu on x86_64 only.
+
+- name: Update Ubuntu packages
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+    upgrade: dist
+  register: ubuntu_upgrade
+  notify: reboot after system updates
+
+- name: Reboot and reconnect after Ubuntu updates
+  ansible.builtin.meta: flush_handlers
+
+- name: Refresh facts after any system update reboot
+  ansible.builtin.setup:
+
+- name: Install kernel headers and GPU driver prerequisites
+  ansible.builtin.apt:
+    name:
+      - "linux-headers-{{ ansible_facts['kernel'] }}"
+      - build-essential
+      - dkms
+      - ubuntu-drivers-common
+      - pciutils
+      - curl
+      - ca-certificates
+      - gnupg
+      - docker.io
+      - docker-compose-v2
+    state: present
+    update_cache: true
+
+- name: Read PCI devices visible in the VM
+  ansible.builtin.command: lspci -Dnn
+  register: gpu_lspci
+  changed_when: false
+
+- name: Require an NVIDIA GPU to be visible in the VM
+  ansible.builtin.assert:
+    that:
+      - "'NVIDIA' in gpu_lspci.stdout"
+    fail_msg: >-
+      No NVIDIA GPU is visible in the VM. Check the Proxmox host IOMMU/VFIO
+      setup and the VM's PCI passthrough configuration.
+
+- name: Check for an installed NVIDIA server driver package
+  ansible.builtin.shell: >-
+    dpkg-query -W -f='${binary:Package}\n'
+    'nvidia-headless-no-dkms-*-server*' 2>/dev/null
+  register: nvidia_driver_packages
+  changed_when: false
+  failed_when: false
+
+- name: Install the recommended NVIDIA compute driver
+  ansible.builtin.command: ubuntu-drivers install --gpgpu
+  register: nvidia_driver_install
+  when: nvidia_driver_packages.rc != 0
+  changed_when: true
+  notify: reboot after NVIDIA driver installation
+
+- name: Reboot and reconnect after NVIDIA driver installation
+  ansible.builtin.meta: flush_handlers
+
+- name: Refresh facts after NVIDIA driver installation
+  ansible.builtin.setup:
+
+- name: Check that the NVIDIA module supports the running kernel
+  ansible.builtin.command: "modinfo -k {{ ansible_facts.kernel }} nvidia"
+  changed_when: false
+
+- name: Read the installed NVIDIA headless driver package
+  ansible.builtin.shell: >-
+    dpkg-query -W -f='${binary:Package}\n'
+    'nvidia-headless-no-dkms-*-server*' 2>/dev/null
+  register: installed_nvidia_driver_packages
+  changed_when: false
+
+- name: Require an NVIDIA server driver package
+  ansible.builtin.assert:
+    that:
+      - installed_nvidia_driver_packages.stdout_lines | length > 0
+    fail_msg: ubuntu-drivers did not install an NVIDIA headless server driver package.
+
+- name: Determine the NVIDIA driver branch
+  ansible.builtin.set_fact:
+    nvidia_driver_branch: >-
+      {{ installed_nvidia_driver_packages.stdout_lines[0]
+         | regex_replace('^nvidia-headless-no-dkms-', '')
+         | regex_replace('-open$', '') }}
+
+- name: Install NVIDIA utilities for the installed driver branch
+  ansible.builtin.apt:
+    name: "nvidia-utils-{{ nvidia_driver_branch }}"
+    state: present
+
+- name: Validate NVIDIA GPU and driver
+  ansible.builtin.command: nvidia-smi
+  register: nvidia_smi
+  changed_when: false
+
+- name: Add the NVIDIA Container Toolkit signing key
+  ansible.builtin.get_url:
+    url: "{{ nvidia_container_toolkit_key_url }}"
+    dest: "{{ nvidia_container_toolkit_key_ascii }}"
+    mode: "0644"
+
+- name: Convert the NVIDIA Container Toolkit signing key
+  ansible.builtin.command:
+    argv:
+      - gpg
+      - --dearmor
+      - --yes
+      - --output
+      - "{{ nvidia_container_toolkit_keyring }}"
+      - "{{ nvidia_container_toolkit_key_ascii }}"
+    creates: "{{ nvidia_container_toolkit_keyring }}"
+
+- name: Add the NVIDIA Container Toolkit apt repository
+  ansible.builtin.get_url:
+    url: "{{ nvidia_container_toolkit_list_url }}"
+    dest: /tmp/nvidia-container-toolkit.list.raw
+    mode: "0644"
+
+- name: Render the NVIDIA Container Toolkit apt repository
+  ansible.builtin.command:
+    argv:
+      - sed
+      - "s#^deb https://#deb [signed-by={{ nvidia_container_toolkit_keyring }}] https://#"
+      - /tmp/nvidia-container-toolkit.list.raw
+  register: nvidia_container_toolkit_repo_content
+  changed_when: false
+
+- name: Install the NVIDIA Container Toolkit repository configuration
+  ansible.builtin.copy:
+    content: "{{ nvidia_container_toolkit_repo_content.stdout }}\n"
+    dest: "{{ nvidia_container_toolkit_repo }}"
+    mode: "0644"
+
+- name: Install NVIDIA Container Toolkit
+  ansible.builtin.apt:
+    name: nvidia-container-toolkit
+    state: present
+    update_cache: true
+  notify: restart Docker after NVIDIA runtime configuration
+
+- name: Ensure Docker is enabled and running
+  ansible.builtin.service:
+    name: docker
+    state: started
+    enabled: true
+
+- name: Check the Docker daemon configuration
+  ansible.builtin.stat:
+    path: /etc/docker/daemon.json
+  register: docker_daemon_config_stat
+
+- name: Read the Docker daemon configuration
+  ansible.builtin.slurp:
+    src: /etc/docker/daemon.json
+  register: docker_daemon_config
+  when: docker_daemon_config_stat.stat.exists
+
+- name: Determine whether Docker already has the NVIDIA runtime
+  ansible.builtin.set_fact:
+    docker_daemon_config_json: "{{ docker_daemon_config.content | default('e30=') | b64decode | from_json }}"
+
+- name: Check Docker NVIDIA runtime configuration
+  ansible.builtin.set_fact:
+    docker_nvidia_runtime_configured: >-
+      {{ docker_daemon_config_stat.stat.exists and
+         'nvidia' in docker_daemon_config_json.get('runtimes', {}) }}
+
+- name: Configure Docker to use NVIDIA Container Runtime
+  ansible.builtin.command: nvidia-ctk runtime configure --runtime=docker
+  when: not docker_nvidia_runtime_configured
+  changed_when: true
+  notify: restart Docker after NVIDIA runtime configuration
+
+- name: Restart Docker after configuring NVIDIA runtime
+  ansible.builtin.meta: flush_handlers
+
+- name: Verify Docker exposes the NVIDIA runtime
+  ansible.builtin.command: docker info
+  register: docker_runtimes
+  changed_when: false
+
+- name: Require Docker NVIDIA runtime configuration
+  ansible.builtin.assert:
+    that:
+      - "'nvidia' in docker_runtimes.stdout"
+    fail_msg: Docker does not report the NVIDIA runtime after configuration.
+
+- name: Validate GPU access from a Docker container
+  ansible.builtin.command:
+    argv:
+      - docker
+      - run
+      - --rm
+      - --gpus
+      - all
+      - "{{ gpu_driver_validation_image }}"
+      - nvidia-smi
+  register: docker_gpu_test
+  changed_when: false
+  retries: 3
+  delay: 10
+  until: docker_gpu_test.rc == 0
+
+- name: Confirm NVIDIA GPU setup completed
+  ansible.builtin.debug:
+    msg: NVIDIA driver, kernel module, and Docker GPU access are ready.

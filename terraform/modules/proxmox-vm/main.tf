@@ -77,7 +77,7 @@ resource "proxmox_virtual_environment_vm" "this" {
   }
 
   dynamic "hostpci" {
-    for_each = var.gpu_ids
+    for_each = var.gpu_pci_ids
     content {
       device = "hostpci${hostpci.key}"
       id     = hostpci.value

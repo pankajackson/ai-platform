@@ -90,130 +90,60 @@ resource "null_resource" "ssh_provisioner" {
   }
 }
 
-resource "null_resource" "install_nvidia_docker" {
-  count = length(var.gpu_ids) > 0 ? 1 : 0
+resource "null_resource" "configure_gpu_with_ansible" {
+  count = length(var.gpu_pci_ids) > 0 ? 1 : 0
 
   depends_on = [
     null_resource.ssh_provisioner
   ]
 
   triggers = {
-    vm_id   = tostring(module.ai_vm.vm_id)
-    gpu_ids = sha256(jsonencode(var.gpu_ids))
+    vm_id       = tostring(module.ai_vm.vm_id)
+    gpu_pci_ids = sha256(jsonencode(var.gpu_pci_ids))
+    ansible_sha = local.gpu_ansible_sha
   }
 
-  connection {
-    type        = "ssh"
-    host        = var.ipv4_address
-    user        = var.vm_user
-    private_key = nonsensitive(module.secrets.keys.vm_private_key)
-    timeout     = "20m"
-  }
+  provisioner "local-exec" {
+    interpreter = ["/bin/bash", "-c"]
+    command     = <<-EOT
+      set -euo pipefail
+      command -v ansible-playbook >/dev/null || {
+        echo "ansible-playbook is required on the Terraform runner." >&2
+        exit 1
+      }
 
-  provisioner "remote-exec" {
-    inline = [
-      "sudo /usr/local/bin/setup-nvidia-docker.sh"
-    ]
-  }
-}
+      key_file="$(mktemp)"
+      trap 'rm -f "$key_file"' EXIT
+      printf '%s' "$ANSIBLE_SSH_PRIVATE_KEY_B64" | base64 --decode > "$key_file"
+      chmod 600 "$key_file"
 
-resource "null_resource" "reboot_vm_after_nvidia_setup" {
-  count = length(var.gpu_ids) > 0 ? 1 : 0
+      ansible-playbook \
+        "${path.module}/../../../ansible/gpu-driver.yml" \
+        --inventory "${var.ipv4_address}," \
+        --user "${var.vm_user}" \
+        --timeout 20 \
+        --private-key "$key_file"
+    EOT
 
-  depends_on = [
-    null_resource.install_nvidia_docker
-  ]
-
-  triggers = {
-    vm_id   = tostring(module.ai_vm.vm_id)
-    gpu_ids = sha256(jsonencode(var.gpu_ids))
-  }
-
-  connection {
-    type        = "ssh"
-    host        = var.ipv4_address
-    user        = var.vm_user
-    private_key = nonsensitive(module.secrets.keys.vm_private_key)
-    timeout     = "5m"
-  }
-
-  provisioner "remote-exec" {
-    inline = [
-      "nohup sh -c 'sleep 2; sudo systemctl reboot' >/dev/null 2>&1 </dev/null &"
-    ]
-  }
-}
-
-resource "null_resource" "wait_for_vm_after_gpu_reboot" {
-  count = length(var.gpu_ids) > 0 ? 1 : 0
-
-  depends_on = [
-    null_resource.reboot_vm_after_nvidia_setup
-  ]
-
-  triggers = {
-    vm_id   = tostring(module.ai_vm.vm_id)
-    gpu_ids = sha256(jsonencode(var.gpu_ids))
-  }
-
-  connection {
-    type        = "ssh"
-    host        = var.ipv4_address
-    user        = var.vm_user
-    private_key = nonsensitive(module.secrets.keys.vm_private_key)
-    timeout     = "15m"
-  }
-
-
-  
-  provisioner "remote-exec" {
-    inline = [
-      "echo 'VM is reachable after reboot.'",
-    ]
-  }
-
-  provisioner "remote-exec" {
-    inline = [
-      "bash -c '",
-      "CURRENT_KERNEL=$(uname -r)",
-      "echo \"Current kernel: $CURRENT_KERNEL\"",
-      "if ! modinfo -k \"$CURRENT_KERNEL\" nvidia >/dev/null 2>&1; then",
-      "  echo \"NVIDIA module not available for $CURRENT_KERNEL\"",
-      "  echo \"A reboot into a compatible kernel is required.\"",
-      "else",
-      "  echo \"NVIDIA module is available for $CURRENT_KERNEL\"",
-      "fi",
-      "'"
-    ]
-  }
-
-  provisioner "remote-exec" {
-    inline = [
-      "echo 'Waiting for NVIDIA driver...'",
-      "for i in $(seq 1 60); do",
-      "  if nvidia-smi >/dev/null 2>&1; then",
-      "    echo 'NVIDIA GPU is ready.'",
-      "    nvidia-smi",
-      "    exit 0",
-      "  fi",
-      "  sleep 10",
-      "done",
-      "echo 'NVIDIA GPU failed to initialize.'",
-      "exit 1"
-    ]
+    environment = {
+      ANSIBLE_HOST_KEY_CHECKING   = "False"
+      ANSIBLE_NOCOWS              = "1"
+      ANSIBLE_SSH_PRIVATE_KEY_B64 = base64encode(nonsensitive(module.secrets.keys.vm_private_key))
+    }
   }
 }
 
 resource "null_resource" "start_apps" {
   depends_on = [
-    null_resource.wait_for_vm_after_gpu_reboot
+    null_resource.configure_gpu_with_ansible
   ]
 
   triggers = {
-    vm         = module.ai_vm.vm_id
-    key_sha    = sha256(module.secrets.keys.vm_public_key)
-    config_sha = sha256(local.bitbucket_ssh_config)
-    gpu_ids    = sha256(jsonencode(var.gpu_ids))
+    vm          = module.ai_vm.vm_id
+    key_sha     = sha256(module.secrets.keys.vm_public_key)
+    config_sha  = sha256(local.bitbucket_ssh_config)
+    gpu_pci_ids = sha256(jsonencode(var.gpu_pci_ids))
+    ansible_sha = local.gpu_ansible_sha
   }
 
   connection {

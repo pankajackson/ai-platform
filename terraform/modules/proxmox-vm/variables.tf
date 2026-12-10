@@ -167,8 +167,8 @@ variable "vm_user" {
   type        = string
 }
 
-variable "gpu_ids" {
-  description = "PCI IDs of GPUs to attach to the VM."
+variable "gpu_pci_ids" {
+  description = "Host PCI IDs of GPUs to attach to the VM."
   type        = list(string)
   default     = []
 }

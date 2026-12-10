@@ -8,4 +8,17 @@ locals {
         StrictHostKeyChecking accept-new
         UserKnownHostsFile ~/.ssh/known_hosts
   EOF
+
+  gpu_ansible_files = concat(
+    ["gpu-driver.yml"],
+    [
+      for role_file in fileset("${path.module}/../../../ansible/roles/gpu_driver", "**") :
+      "roles/gpu_driver/${role_file}"
+    ]
+  )
+
+  gpu_ansible_sha = sha256(join("", [
+    for ansible_file in local.gpu_ansible_files :
+    filesha256("${path.module}/../../../ansible/${ansible_file}")
+  ]))
 }

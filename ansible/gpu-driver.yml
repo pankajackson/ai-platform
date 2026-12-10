@@ -1,0 +1,8 @@
+---
+- name: Configure NVIDIA GPU support for Docker
+  hosts: all
+  become: true
+  gather_facts: true
+
+  roles:
+    - gpu_driver

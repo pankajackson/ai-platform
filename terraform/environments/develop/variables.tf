@@ -230,15 +230,15 @@ variable "startup_down_delay" {
   nullable    = true
 }
 
-variable "gpu_ids" {
+variable "gpu_pci_ids" {
   description = "PCI IDs of GPUs to attach to the VM. The Proxmox host must already have IOMMU/VFIO enabled for passthrough."
   type        = list(string)
   default     = []
 
   validation {
     condition = alltrue([
-      for gpu_id in var.gpu_ids : can(regex("^[0-9A-Fa-f]{4}:[0-9A-Fa-f]{2}:[0-9A-Fa-f]{2}(\\.[0-7])?$", gpu_id))
-    ]) && length(distinct(var.gpu_ids)) == length(var.gpu_ids) && length(var.gpu_ids) <= 16
-    error_message = "gpu_ids must contain up to 16 unique PCI IDs such as 0000:01:00.0."
+      for gpu_id in var.gpu_pci_ids : can(regex("^[0-9A-Fa-f]{4}:[0-9A-Fa-f]{2}:[0-9A-Fa-f]{2}(\\.[0-7])?$", gpu_id))
+    ]) && length(distinct(var.gpu_pci_ids)) == length(var.gpu_pci_ids) && length(var.gpu_pci_ids) <= 16
+    error_message = "gpu_pci_ids must contain up to 16 unique host PCI IDs such as 0000:2b:00."
   }
 }
