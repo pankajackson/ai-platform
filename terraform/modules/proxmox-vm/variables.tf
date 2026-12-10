@@ -167,15 +167,8 @@ variable "vm_user" {
   type        = string
 }
 
-variable "pci_devices" {
-  description = "Optional PCI devices. Configure host-side IOMMU/VFIO separately."
-  type = list(object({
-    device  = string
-    id      = optional(string)
-    mapping = optional(string)
-    pcie    = optional(bool, true)
-    rombar  = optional(bool, true)
-    xvga    = optional(bool, false)
-  }))
-  default = []
+variable "gpu_ids" {
+  description = "PCI IDs of GPUs to attach to the VM."
+  type        = list(string)
+  default     = []
 }

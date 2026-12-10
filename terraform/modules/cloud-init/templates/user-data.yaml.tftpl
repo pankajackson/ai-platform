@@ -49,7 +49,7 @@ write_files:
 
   # --------------------------------------------------
   # NVIDIA DRIVER + DOCKER TOOLKIT INSTALLER
-  # Runs after GPU passthrough, on a subsequent boot.
+  # Invoked directly by Terraform after the GPU is attached.
   # --------------------------------------------------
 
   - path: /usr/local/bin/setup-nvidia-docker.sh
@@ -76,8 +76,8 @@ write_files:
 
       # Check GPU passthrough
       if ! lspci -nn | grep -qi nvidia; then
-          echo "NVIDIA GPU not detected. Skipping setup."
-          exit 0
+          echo "ERROR: NVIDIA GPU not detected. Check Proxmox host IOMMU/VFIO and VM PCI device configuration."
+          exit 1
       fi
 
       echo "NVIDIA GPU detected."
@@ -122,7 +122,7 @@ write_files:
           exit 1
       fi
 
-      nvidia-smi --version
+      # nvidia-smi --version
 
       # Add NVIDIA Container Toolkit repository
       curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey \
@@ -147,29 +147,7 @@ write_files:
       touch "$MARKER"
 
       echo "NVIDIA Docker setup completed successfully."
-      echo "A reboot is required to load the NVIDIA kernel driver."
-
-  # --------------------------------------------------
-  # SYSTEMD SERVICE FOR DEFERRED NVIDIA INSTALLATION
-  # --------------------------------------------------
-
-  - path: /etc/systemd/system/nvidia-docker-setup.service
-    owner: root:root
-    permissions: "0644"
-    content: |
-      [Unit]
-      Description=Configure NVIDIA GPU support for Docker
-      Wants=network-online.target
-      After=network-online.target docker.service
-
-      [Service]
-      Type=oneshot
-      ExecStart=/usr/local/bin/setup-nvidia-docker.sh
-      TimeoutStartSec=0
-      RemainAfterExit=yes
-
-      [Install]
-      WantedBy=multi-user.target
+      echo "NVIDIA Docker configuration completed."
 
 runcmd:
   # QEMU guest agent
@@ -184,6 +162,3 @@ runcmd:
   - docker compose version
   - systemctl is-active docker
 
-  # Enable NVIDIA setup for subsequent boot
-  - systemctl daemon-reload
-  - systemctl enable nvidia-docker-setup.service

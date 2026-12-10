@@ -77,14 +77,13 @@ resource "proxmox_virtual_environment_vm" "this" {
   }
 
   dynamic "hostpci" {
-    for_each = var.pci_devices
+    for_each = var.gpu_ids
     content {
-      device  = hostpci.value.device
-      id      = try(hostpci.value.id, null)
-      mapping = try(hostpci.value.mapping, null)
-      pcie    = try(hostpci.value.pcie, true)
-      rombar  = try(hostpci.value.rombar, true)
-      xvga    = try(hostpci.value.xvga, false)
+      device = "hostpci${hostpci.key}"
+      id     = hostpci.value
+      pcie   = true
+      rombar = true
+      xvga   = false
     }
   }
 
@@ -101,13 +100,6 @@ resource "proxmox_virtual_environment_vm" "this" {
     precondition {
       condition     = var.ipv4_address == null || (var.ipv4_gateway != null && var.ipv4_cidr != null)
       error_message = "Static IPv4 requires ipv4_cidr and ipv4_gateway."
-    }
-
-    precondition {
-      condition = alltrue([
-        for device in var.pci_devices : (try(device.id, null) != null) != (try(device.mapping, null) != null)
-      ])
-      error_message = "Each PCI device must set exactly one of id or mapping."
     }
   }
 }

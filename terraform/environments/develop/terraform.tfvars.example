@@ -17,5 +17,5 @@ ipv4_cidr = null
 ipv4_gateway = null
 dns_servers = []
 vlan_tag = null
-pci_devices = [] # Empty for CPU-only operation.
+gpu_ids = [] # Empty for CPU-only; example: ["0000:01:00.0", "0000:02:00.0"].
 # Proxmox API authentication comes from provider-supported environment variables.

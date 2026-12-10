@@ -48,5 +48,5 @@ module "ai_vm" {
   startup_up_delay        = var.startup_up_delay
   startup_down_delay      = var.startup_down_delay
   vm_user                 = var.vm_user
-  pci_devices             = var.pci_devices
+  gpu_ids                 = var.gpu_ids
 }
