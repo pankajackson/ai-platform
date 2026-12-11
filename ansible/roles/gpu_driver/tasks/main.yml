@@ -1,12 +1,12 @@
 ---
-- name: Install prerequisites
+- name: 01/04 | Install prerequisites
   ansible.builtin.include_tasks: 01-prerequisites.yml
 
-- name: Install NVIDIA drivers
+- name: 02/04 | Install NVIDIA drivers
   ansible.builtin.include_tasks: 02-driver-installation.yml
 
-- name: Install NVIDIA Container Toolkit
+- name: 03/04 | Install NVIDIA Container Toolkit
   ansible.builtin.include_tasks: 03-container-toolkit.yml
 
-- name: Verify NVIDIA installation
+- name: 04/04 | Verify NVIDIA installation
   ansible.builtin.include_tasks: 04-verify.yml

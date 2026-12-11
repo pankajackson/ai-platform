@@ -1,12 +1,12 @@
 ---
-- name: Require Ubuntu
+- name: 01/04 | 01/05 | Require Ubuntu
   ansible.builtin.assert:
     that:
       - ansible_facts["distribution"] == "Ubuntu"
       - ansible_facts["architecture"] == "x86_64"
     fail_msg: This GPU driver role currently supports Ubuntu on x86_64 only.
 
-- name: Update Ubuntu packages
+- name: 01/04 | 02/05 | Update Ubuntu packages
   ansible.builtin.apt:
     update_cache: true
     cache_valid_time: 3600
@@ -14,13 +14,13 @@
   register: ubuntu_upgrade
   notify: reboot after system updates
 
-- name: Reboot and reconnect after Ubuntu updates
+- name: 01/04 | 03/05 | Reboot and reconnect after Ubuntu updates
   ansible.builtin.meta: flush_handlers
 
-- name: Refresh facts after any system update reboot
+- name: 01/04 | 04/05 | Refresh facts after any system update reboot
   ansible.builtin.setup:
 
-- name: Install kernel headers and GPU driver prerequisites
+- name: 01/04 | 05/05 | Install kernel headers and GPU driver prerequisites
   ansible.builtin.apt:
     name:
       - "linux-headers-{{ ansible_facts['kernel'] }}"

@@ -1,10 +1,10 @@
 ---
-- name: Read PCI devices visible in the VM
+- name: 02/04 | 01/12 | Read PCI devices visible in the VM
   ansible.builtin.command: lspci -Dnn
   register: gpu_lspci
   changed_when: false
 
-- name: Require an NVIDIA GPU to be visible in the VM
+- name: 02/04 | 02/12 | Require an NVIDIA GPU to be visible in the VM
   ansible.builtin.assert:
     that:
       - "'NVIDIA' in gpu_lspci.stdout"
@@ -12,7 +12,7 @@
       No NVIDIA GPU is visible in the VM. Check the Proxmox host IOMMU/VFIO
       setup and the VM's PCI passthrough configuration.
 
-- name: Check for an installed NVIDIA server driver package
+- name: 02/04 | 03/12 | Check for an installed NVIDIA server driver package
   ansible.builtin.shell: >-
     dpkg-query -W -f='${binary:Package}\n'
     'nvidia-headless-no-dkms-*-server*' 2>/dev/null
@@ -20,49 +20,49 @@
   changed_when: false
   failed_when: false
 
-- name: Install the recommended NVIDIA compute driver
+- name: 02/04 | 04/12 | Install the recommended NVIDIA compute driver
   ansible.builtin.command: ubuntu-drivers install --gpgpu
   register: nvidia_driver_install
   when: nvidia_driver_packages.rc != 0
   changed_when: true
   notify: reboot after NVIDIA driver installation
 
-- name: Reboot and reconnect after NVIDIA driver installation
+- name: 02/04 | 05/12 | Reboot and reconnect after NVIDIA driver installation
   ansible.builtin.meta: flush_handlers
 
-- name: Refresh facts after NVIDIA driver installation
+- name: 02/04 | 06/12 | Refresh facts after NVIDIA driver installation
   ansible.builtin.setup:
-# ---
-- name: Check that the NVIDIA module supports the running kernel
+
+- name: 02/04 | 07/12 | Check that the NVIDIA module supports the running kernel
   ansible.builtin.command: "modinfo -k {{ ansible_facts.kernel }} nvidia"
   changed_when: false
 
-- name: Read the installed NVIDIA headless driver package
+- name: 02/04 | 08/12 | Read the installed NVIDIA headless driver package
   ansible.builtin.shell: >-
     dpkg-query -W -f='${binary:Package}\n'
     'nvidia-headless-no-dkms-*-server*' 2>/dev/null
   register: installed_nvidia_driver_packages
   changed_when: false
 
-- name: Require an NVIDIA server driver package
+- name: 02/04 | 09/12 | Require an NVIDIA server driver package
   ansible.builtin.assert:
     that:
       - installed_nvidia_driver_packages.stdout_lines | length > 0
     fail_msg: ubuntu-drivers did not install an NVIDIA headless server driver package.
 
-- name: Determine the NVIDIA driver branch
+- name: 02/04 | 10/12 | Determine the NVIDIA driver branch
   ansible.builtin.set_fact:
     nvidia_driver_branch: >-
       {{ installed_nvidia_driver_packages.stdout_lines[0]
         | regex_replace('^nvidia-headless-no-dkms-', '')
         | regex_replace('-open$', '') }}
 
-- name: Install NVIDIA utilities for the installed driver branch
+- name: 02/04 | 11/12 | Install NVIDIA utilities for the installed driver branch
   ansible.builtin.apt:
     name: "nvidia-utils-{{ nvidia_driver_branch }}"
     state: present
 
-- name: Validate NVIDIA GPU and driver
+- name: 02/04 | 12/12 | Validate NVIDIA GPU and driver
   ansible.builtin.command: nvidia-smi
   register: nvidia_smi
   changed_when: false

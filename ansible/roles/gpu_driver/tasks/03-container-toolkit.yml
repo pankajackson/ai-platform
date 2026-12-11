@@ -1,11 +1,11 @@
 ---
-- name: Add the NVIDIA Container Toolkit signing key
+- name: 03/04 | 01/13 | Add the NVIDIA Container Toolkit signing key
   ansible.builtin.get_url:
     url: "{{ nvidia_container_toolkit_key_url }}"
     dest: "{{ nvidia_container_toolkit_key_ascii }}"
     mode: "0644"
 
-- name: Convert the NVIDIA Container Toolkit signing key
+- name: 03/04 | 02/13 | Convert the NVIDIA Container Toolkit signing key
   ansible.builtin.command:
     argv:
       - gpg
@@ -16,13 +16,13 @@
       - "{{ nvidia_container_toolkit_key_ascii }}"
     creates: "{{ nvidia_container_toolkit_keyring }}"
 
-- name: Add the NVIDIA Container Toolkit apt repository
+- name: 03/04 | 03/13 | Add the NVIDIA Container Toolkit apt repository
   ansible.builtin.get_url:
     url: "{{ nvidia_container_toolkit_list_url }}"
     dest: /tmp/nvidia-container-toolkit.list.raw
     mode: "0644"
 
-- name: Render the NVIDIA Container Toolkit apt repository
+- name: 03/04 | 04/13 | Render the NVIDIA Container Toolkit apt repository
   ansible.builtin.command:
     argv:
       - sed
@@ -31,51 +31,51 @@
   register: nvidia_container_toolkit_repo_content
   changed_when: false
 
-- name: Install the NVIDIA Container Toolkit repository configuration
+- name: 03/04 | 05/13 | Install the NVIDIA Container Toolkit repository configuration
   ansible.builtin.copy:
     content: "{{ nvidia_container_toolkit_repo_content.stdout }}\n"
     dest: "{{ nvidia_container_toolkit_repo }}"
     mode: "0644"
 
-- name: Install NVIDIA Container Toolkit
+- name: 03/04 | 06/13 | Install NVIDIA Container Toolkit
   ansible.builtin.apt:
     name: nvidia-container-toolkit
     state: present
     update_cache: true
   notify: restart Docker after NVIDIA runtime configuration
 
-- name: Ensure Docker is enabled and running
+- name: 03/04 | 07/13 | Ensure Docker is enabled and running
   ansible.builtin.service:
     name: docker
     state: started
     enabled: true
 
-- name: Check the Docker daemon configuration
+- name: 03/04 | 08/13 | Check the Docker daemon configuration
   ansible.builtin.stat:
     path: /etc/docker/daemon.json
   register: docker_daemon_config_stat
 
-- name: Read the Docker daemon configuration
+- name: 03/04 | 09/13 | Read the Docker daemon configuration
   ansible.builtin.slurp:
     src: /etc/docker/daemon.json
   register: docker_daemon_config
   when: docker_daemon_config_stat.stat.exists
 
-- name: Determine whether Docker already has the NVIDIA runtime
+- name: 03/04 | 10/13 | Determine whether Docker already has the NVIDIA runtime
   ansible.builtin.set_fact:
     docker_daemon_config_json: "{{ docker_daemon_config.content | default('e30=') | b64decode | from_json }}"
 
-- name: Check Docker NVIDIA runtime configuration
+- name: 03/04 | 11/13 | Check Docker NVIDIA runtime configuration
   ansible.builtin.set_fact:
     docker_nvidia_runtime_configured: >-
       {{ docker_daemon_config_stat.stat.exists and
         'nvidia' in docker_daemon_config_json.get('runtimes', {}) }}
 
-- name: Configure Docker to use NVIDIA Container Runtime
+- name: 03/04 | 12/13 | Configure Docker to use NVIDIA Container Runtime
   ansible.builtin.command: nvidia-ctk runtime configure --runtime=docker
   when: not docker_nvidia_runtime_configured
   changed_when: true
   notify: restart Docker after NVIDIA runtime configuration
 
-- name: Restart Docker after configuring NVIDIA runtime
+- name: 03/04 | 13/13 | Restart Docker after configuring NVIDIA runtime
   ansible.builtin.meta: flush_handlers
