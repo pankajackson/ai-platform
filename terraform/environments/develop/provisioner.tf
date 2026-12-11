@@ -159,7 +159,8 @@ resource "null_resource" "start_apps" {
     inline = [
       "sudo pip install dotctl || sudo pip install dotctl --break-system-packages",
       "dotctl init -u git@ssh.bitbucket.org:pankajackson/dots.git",
-      "dotctl ls"
+      "dotctl sw ai-server",
+      "dotctl apply"
     ]
   }
 }
