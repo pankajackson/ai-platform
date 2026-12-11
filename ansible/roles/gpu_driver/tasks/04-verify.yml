@@ -1,0 +1,31 @@
+---
+- name: Verify Docker exposes the NVIDIA runtime
+  ansible.builtin.command: docker info
+  register: docker_runtimes
+  changed_when: false
+
+- name: Require Docker NVIDIA runtime configuration
+  ansible.builtin.assert:
+    that:
+      - "'nvidia' in docker_runtimes.stdout"
+    fail_msg: Docker does not report the NVIDIA runtime after configuration.
+
+- name: Validate GPU access from a Docker container
+  ansible.builtin.command:
+    argv:
+      - docker
+      - run
+      - --rm
+      - --gpus
+      - all
+      - "{{ gpu_driver_validation_image }}"
+      - nvidia-smi
+  register: docker_gpu_test
+  changed_when: false
+  retries: 3
+  delay: 10
+  until: docker_gpu_test.rc == 0
+
+- name: Confirm NVIDIA GPU setup completed
+  ansible.builtin.debug:
+    msg: NVIDIA driver, kernel module, and Docker GPU access are ready.
